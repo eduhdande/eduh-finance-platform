@@ -1,0 +1,167 @@
+import os
+import re
+import secrets
+import sqlite3
+import time
+from datetime import date, datetime, timedelta, timezone
+from pathlib import Path
+from typing import Annotated
+
+import bcrypt
+import jwt
+from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
+
+from models import get_connection, init_db
+
+SECRET_KEY = os.getenv("LEDGERLY_SECRET_KEY", "replace-this-secret-in-production")
+ALGORITHM = "HS256"
+TOKEN_TTL_HOURS = 24
+EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
+
+app = FastAPI(title="Ledgerly API")
+app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
+
+
+class Credentials(BaseModel):
+    email: str
+    password: str = Field(min_length=8, max_length=128)
+
+
+class Registration(Credentials):
+    full_name: str = Field(min_length=2, max_length=100)
+
+
+class TransactionInput(BaseModel):
+    description: str = Field(min_length=1, max_length=160)
+    category: str = Field(min_length=1, max_length=60)
+    amount: float = Field(gt=0)
+    type: str = Field(pattern="^(income|expense)$")
+    date: date
+
+
+def error(message: str, code: int = status.HTTP_400_BAD_REQUEST):
+    raise HTTPException(status_code=code, detail=message)
+
+
+def validate_email(email: str):
+    if not EMAIL_PATTERN.match(email):
+        error("Enter a valid email address.")
+    return email.strip().lower()
+
+
+def make_token(user_id: int) -> str:
+    now = datetime.now(timezone.utc)
+    payload = {"sub": str(user_id), "iat": int(now.timestamp()), "exp": int((now + timedelta(hours=TOKEN_TTL_HOURS)).timestamp()), "jti": secrets.token_urlsafe(16)}
+    return jwt.encode(payload, SECRET_KEY, algorithm=ALGORITHM)
+
+
+def current_token(authorization: Annotated[str | None, Header()] = None):
+    if not authorization or not authorization.startswith("Bearer "):
+        error("Authentication required.", status.HTTP_401_UNAUTHORIZED)
+    token = authorization.removeprefix("Bearer ").strip()
+    try:
+        payload = jwt.decode(token, SECRET_KEY, algorithms=[ALGORITHM])
+    except jwt.ExpiredSignatureError:
+        error("Session expired. Please log in again.", status.HTTP_401_UNAUTHORIZED)
+    except jwt.InvalidTokenError:
+        error("Invalid authentication token.", status.HTTP_401_UNAUTHORIZED)
+    with get_connection() as connection:
+        revoked = connection.execute("SELECT 1 FROM revoked_tokens WHERE jti = ?", (payload.get("jti"),)).fetchone()
+    if revoked:
+        error("Session has ended. Please log in again.", status.HTTP_401_UNAUTHORIZED)
+    return token, payload
+
+
+def user_from_token(auth=Depends(current_token)):
+    _, payload = auth
+    with get_connection() as connection:
+        user = connection.execute("SELECT id, full_name, email, created_at FROM users WHERE id = ?", (int(payload["sub"]),)).fetchone()
+    if not user:
+        error("User account was not found.", status.HTTP_401_UNAUTHORIZED)
+    return user, auth
+
+
+def public_user(user):
+    return {"id": user["id"], "full_name": user["full_name"], "email": user["email"], "created_at": user["created_at"]}
+
+
+@app.on_event("startup")
+def startup():
+    init_db()
+
+
+@app.get("/api/health")
+def health():
+    return {"status": "ok"}
+
+
+@app.post("/api/register")
+def register(payload: Registration):
+    email = validate_email(payload.email)
+    full_name = payload.full_name.strip()
+    if len(full_name) < 2:
+        error("Enter your full name.")
+    password_hash = bcrypt.hashpw(payload.password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
+    try:
+        with get_connection() as connection:
+            cursor = connection.execute("INSERT INTO users (full_name, email, password_hash) VALUES (?, ?, ?)", (full_name, email, password_hash))
+            user_id = cursor.lastrowid
+            connection.commit()
+            user = connection.execute("SELECT id, full_name, email, created_at FROM users WHERE id = ?", (user_id,)).fetchone()
+    except sqlite3.IntegrityError:
+        error("An account with that email already exists.")
+    return {"access_token": make_token(user_id), "token_type": "bearer", "user": public_user(user)}
+
+
+@app.post("/api/login")
+def login(payload: Credentials):
+    email = validate_email(payload.email)
+    with get_connection() as connection:
+        user = connection.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+    if not user or not bcrypt.checkpw(payload.password.encode("utf-8"), user["password_hash"].encode("utf-8")):
+        error("Email or password is incorrect.", status.HTTP_401_UNAUTHORIZED)
+    return {"access_token": make_token(user["id"]), "token_type": "bearer", "user": public_user(user)}
+
+
+@app.get("/api/me")
+def me(user_and_auth=Depends(user_from_token)):
+    user, _ = user_and_auth
+    return public_user(user)
+
+
+@app.post("/api/logout")
+def logout(user_and_auth=Depends(user_from_token)):
+    _, (token, payload) = user_and_auth
+    with get_connection() as connection:
+        connection.execute("INSERT OR REPLACE INTO revoked_tokens (jti, expires_at) VALUES (?, ?)", (payload["jti"], payload["exp"]))
+        connection.execute("DELETE FROM revoked_tokens WHERE expires_at < ?", (int(time.time()),))
+        connection.commit()
+    return {"message": "Logged out successfully."}
+
+
+def transaction_response(row):
+    return {"id": row["id"], "description": row["description"], "category": row["category"], "amount": row["amount"], "type": row["type"], "date": row["date"]}
+
+
+@app.get("/api/transactions")
+def list_transactions(user_and_auth=Depends(user_from_token)):
+    user, _ = user_and_auth
+    with get_connection() as connection:
+        rows = connection.execute("SELECT id, description, category, amount, type, date FROM transactions WHERE user_id = ? ORDER BY date DESC, id DESC", (user["id"],)).fetchall()
+    return [transaction_response(row) for row in rows]
+
+
+@app.post("/api/transactions", status_code=status.HTTP_201_CREATED)
+def create_transaction(payload: TransactionInput, user_and_auth=Depends(user_from_token)):
+    user, _ = user_and_auth
+    with get_connection() as connection:
+        cursor = connection.execute("INSERT INTO transactions (user_id, description, category, amount, type, date) VALUES (?, ?, ?, ?, ?, ?)", (user["id"], payload.description.strip(), payload.category.strip(), payload.amount, payload.type, payload.date.isoformat()))
+        connection.commit()
+        row = connection.execute("SELECT id, description, category, amount, type, date FROM transactions WHERE id = ? AND user_id = ?", (cursor.lastrowid, user["id"])).fetchone()
+    return transaction_response(row)
+
+
+app.mount("/", StaticFiles(directory=Path(__file__).parent, html=True), name="frontend")

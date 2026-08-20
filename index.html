@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#0f172a" />
+  <title>Ledgerly | Personal Finance Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      theme: { extend: { fontFamily: { sans: ['Manrope', 'ui-sans-serif', 'sans-serif'] } } }
+    };
+  </script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <section class="auth-screen" id="authScreen">
+    <div class="auth-brand"><span class="brand-mark">L</span><span>ledgerly</span></div>
+    <div class="auth-layout">
+      <div class="auth-intro"><p class="eyebrow accent">PRIVATE FINANCE, CLEARLY</p><h1>Make every shilling<br><em>move with purpose.</em></h1><p>One calm place to understand your money, build momentum, and plan what comes next.</p><div class="auth-stat"><strong>+18.4%</strong><span>average savings growth<br>with Ledgerly planning</span></div></div>
+      <div class="auth-card">
+        <div class="auth-tabs"><button class="auth-tab active" data-auth-view="login">Log in</button><button class="auth-tab" data-auth-view="signup">Create account</button></div>
+        <div id="loginView" class="auth-view"><p class="auth-kicker">WELCOME BACK</p><h2>Good to see you.</h2><p class="auth-subtitle">Enter your details to continue to your dashboard.</p><form id="loginForm"><label>Email address<input id="loginEmail" type="email" autocomplete="email" placeholder="you@example.com" required></label><label>Password<input id="loginPassword" type="password" autocomplete="current-password" placeholder="Your password" required></label><div class="auth-options"><label class="check-label"><input id="rememberMe" type="checkbox"> <span>Remember me</span></label><button type="button" class="link-button" id="forgotPassword">Forgot password?</button></div><button class="primary-button full-button" type="submit">Log in <span>→</span></button></form><p class="auth-error" id="loginError"></p></div>
+        <div id="signupView" class="auth-view hidden"><p class="auth-kicker">START FRESH</p><h2>Build your money space.</h2><p class="auth-subtitle">Create a private account in less than a minute.</p><form id="signupForm"><label>Full name<input id="signupName" type="text" autocomplete="name" placeholder="Alex Morgan" required></label><label>Email address<input id="signupEmail" type="email" autocomplete="email" placeholder="you@example.com" required></label><label>Password<input id="signupPassword" type="password" autocomplete="new-password" placeholder="At least 8 characters" required><span class="password-strength" id="passwordStrength"><i></i><i></i><i></i><i></i><small>Use a mix of letters, numbers & symbols</small></span></label><label>Confirm password<input id="signupConfirm" type="password" autocomplete="new-password" placeholder="Repeat your password" required></label><button class="primary-button full-button" type="submit">Create account <span>→</span></button></form><p class="auth-error" id="signupError"></p></div>
+        <p class="auth-legal">By continuing, you agree to Ledgerly's terms and privacy policy.</p>
+      </div>
+    </div>
+  </section>
+
+  <div class="app-shell hidden" id="appShell">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand"><span class="brand-mark">L</span><span>ledgerly</span></div>
+      <nav class="side-nav" aria-label="Main navigation">
+        <a class="nav-item active" href="#overview"><span>◈</span> Overview</a>
+        <a class="nav-item" href="#transactions"><span>↕</span> Transactions</a>
+        <a class="nav-item" href="#planning"><span>⌁</span> Planning</a>
+        <a class="nav-item" href="#calculators"><span>∑</span> Calculators</a>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="upgrade-card"><span class="upgrade-icon">✦</span><strong>Build your wealth</strong><p>See what your money can do over time.</p><a href="#calculators">Explore planning →</a></div>
+        <div class="profile"><div class="avatar" id="sidebarAvatar">AM</div><div><strong id="sidebarUserName">Alex Morgan</strong><span>Personal account</span></div><button id="sidebarLogout" aria-label="Log out">↗</button></div>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <button class="menu-button" id="menuToggle" aria-label="Open navigation">☰</button>
+        <div><p class="eyebrow">THURSDAY, AUGUST 20, 2026</p><h1>Good morning, <span id="headerName">Alex</span> <span class="wave">✦</span></h1></div>
+        <div class="top-actions"><label class="currency-select"><span>Display in</span><select id="currencySelect"><option value="KES">KES · KSh</option><option value="USD">USD · $</option><option value="EUR">EUR · €</option><option value="GBP">GBP · £</option></select></label><button class="icon-button" aria-label="Notifications">♧<i></i></button><div class="user-menu"><button class="user-badge" id="userMenuButton"><span class="avatar" id="headerAvatar">AM</span><span id="headerUserName">Alex Morgan</span><b>⌄</b></button><button class="logout-button" id="logoutButton">Log out</button></div></div>
+      </header>
+
+      <section id="overview" class="page-section reveal">
+        <div class="section-heading"><div><p class="eyebrow accent">YOUR FINANCES</p><h2>Financial overview</h2></div><button class="date-button">This month <span>⌄</span></button></div>
+        <div class="metric-grid">
+          <article class="metric-card balance-card"><div class="metric-top"><span>Total balance</span><span class="trend positive">↗ 12.8%</span></div><strong class="metric-value" id="balanceValue"></strong><div class="sparkline"><span style="height:35%"></span><span style="height:48%"></span><span style="height:42%"></span><span style="height:60%"></span><span style="height:54%"></span><span style="height:72%"></span><span style="height:68%"></span><span style="height:88%"></span><span style="height:80%"></span><span style="height:100%"></span></div><small>Compared to last month</small></article>
+          <article class="metric-card"><div class="metric-top"><span>Monthly income</span><span class="trend positive">↗ 8.4%</span></div><strong class="metric-value" id="incomeValue"></strong><div class="metric-foot"><span class="mini-icon income">↙</span><small>Salary & freelance</small></div></article>
+          <article class="metric-card"><div class="metric-top"><span>Total expenses</span><span class="trend negative">↗ 3.1%</span></div><strong class="metric-value" id="expenseValue"></strong><div class="metric-foot"><span class="mini-icon expense">↗</span><small>Within monthly budget</small></div></article>
+          <article class="metric-card target-card"><div class="metric-top"><span>Savings target</span><span class="target-percent" id="targetPercent">64%</span></div><strong class="metric-value" id="savingsValue"></strong><div class="progress-track"><span id="savingsProgress"></span></div><small>of <span id="targetValue"></span> monthly target</small></article>
+        </div>
+        <div class="chart-grid">
+          <article class="panel chart-panel"><div class="panel-heading"><div><h3>Cash flow</h3><p>Income vs expenses over the last 6 months</p></div><span class="legend"><i class="legend-income"></i>Income <i class="legend-expense"></i>Expenses</span></div><div class="chart-wrap"><canvas id="cashflowChart"></canvas></div></article>
+          <article class="panel chart-panel breakdown"><div class="panel-heading"><div><h3>Where your money goes</h3><p>Expense breakdown this month</p></div><button class="more-button" aria-label="More options">•••</button></div><div class="donut-wrap"><canvas id="expenseChart"></canvas><div class="donut-total"><strong id="donutTotal"></strong><span>spent</span></div></div><div class="category-list" id="categoryList"></div></article>
+        </div>
+      </section>
+
+      <section id="transactions" class="page-section reveal"><div class="section-heading"><div><p class="eyebrow accent">ACTIVITY</p><h2>Recent transactions</h2></div><button class="primary-button" id="openTransaction">＋ Add transaction</button></div><div class="panel ledger-panel"><div class="ledger-toolbar"><div class="search-box">⌕<input id="searchInput" type="search" placeholder="Search transactions" /></div><select id="filterType" class="filter-select"><option value="all">All transactions</option><option value="income">Income</option><option value="expense">Expenses</option></select><select id="filterCategory" class="filter-select"><option value="all">All categories</option><option>Housing</option><option>Food</option><option>Transport</option><option>Salary</option><option>Freelance</option><option>Entertainment</option><option>Utilities</option><option>Shopping</option></select></div><div class="table-wrap"><table><thead><tr><th>Transaction</th><th>Category</th><th>Date</th><th class="align-right">Amount</th></tr></thead><tbody id="transactionRows"></tbody></table><div class="empty-state" id="emptyState">No transactions match your filters.</div></div></div></section>
+
+      <section id="planning" class="page-section reveal"><div class="section-heading"><div><p class="eyebrow accent">SPENDING PLAN</p><h2>Budget health</h2></div></div><div class="budget-grid"><article class="panel budget-panel"><div class="panel-heading"><div><h3>Monthly spending</h3><p id="budgetLabel"></p></div><span class="budget-status" id="budgetStatus">On track</span></div><div class="budget-number"><strong id="budgetSpent"></strong><span> / <span id="budgetLimit"></span></span></div><div class="large-progress"><span id="budgetProgress"></span></div><div class="budget-footer"><span>0</span><span>Monthly limit</span><span id="budgetRemaining"></span></div></article><article class="panel insight-panel"><span class="insight-badge">✦ INSIGHT</span><h3>Your strongest money habit</h3><p>You are spending less on dining out than 72% of people with a similar income. Keep that momentum going.</p><button class="text-button" onclick="document.querySelector('#calculators').scrollIntoView({behavior:'smooth'})">Put your savings to work →</button></article></div></section>
+
+      <section id="calculators" class="page-section reveal"><div class="section-heading"><div><p class="eyebrow accent">PLAN AHEAD</p><h2>Financial calculators</h2></div></div><div class="calculator-grid"><article class="panel calculator-card"><div class="calc-title"><span class="calc-icon green">∿</span><div><h3>Investment growth</h3><p>See your money compound over time.</p></div></div><div class="input-grid"><label>Initial principal<input type="number" id="principal" value="150000" min="0"></label><label>Monthly deposit<input type="number" id="monthlyDeposit" value="20000" min="0"></label><label>Annual interest rate (%)<input type="number" id="interestRate" value="10" min="0" step="0.1"></label><label>Investment period (years)<input type="number" id="investmentYears" value="5" min="1" max="60"></label></div><button class="primary-button full-button" id="calculateInvestment">Calculate projection</button><div class="result-box"><span>Projected value</span><strong id="investmentResult"></strong><small id="investmentBreakdown"></small></div></article><article class="panel calculator-card"><div class="calc-title"><span class="calc-icon orange">↗</span><div><h3>Loan repayment</h3><p>Understand the true cost of borrowing.</p></div></div><div class="input-grid"><label>Loan amount<input type="number" id="loanAmount" value="1000000" min="0"></label><label>Annual interest rate (%)<input type="number" id="loanRate" value="14" min="0" step="0.1"></label><label>Loan term (years)<input type="number" id="loanYears" value="3" min="1" max="40"></label></div><button class="secondary-button full-button" id="calculateLoan">Calculate repayment</button><div class="loan-results"><div><span>Monthly payment</span><strong id="monthlyPayment"></strong></div><div><span>Total interest</span><strong id="totalInterest"></strong></div></div></article></div></section>
+      <footer>ledgerly <span>·</span> Your money, made clearer.</footer>
+    </main>
+  </div>
+
+  <div class="modal-backdrop" id="transactionModal"><div class="modal"><div class="modal-heading"><div><p class="eyebrow accent">NEW ACTIVITY</p><h2>Add transaction</h2></div><button class="close-button" id="closeTransaction" aria-label="Close">×</button></div><form id="transactionForm"><label>Description<input id="transactionDescription" type="text" placeholder="e.g. Grocery run" required></label><div class="input-grid"><label>Amount<input id="transactionAmount" type="number" min="1" required></label><label>Date<input id="transactionDate" type="date" required></label><label>Category<select id="transactionCategory"><option>Food</option><option>Housing</option><option>Transport</option><option>Utilities</option><option>Shopping</option><option>Entertainment</option><option>Salary</option><option>Freelance</option></select></label><label>Type<select id="transactionType"><option value="expense">Expense</option><option value="income">Income</option></select></label></div><button class="primary-button full-button" type="submit">Save transaction</button></form></div></div>
+  <div class="toast" id="toast"></div>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
