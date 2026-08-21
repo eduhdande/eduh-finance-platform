@@ -1,4 +1,4 @@
-const API_BASE = window.location.protocol === 'file:' ? 'http://127.0.0.1:8000' : '';
+const API_BASE = window.LEDGERLY_API_BASE || (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:' ? 'http://127.0.0.1:8000' : 'https://finance-backend-p6v8.onrender.com');
 const currencies = { KES: { symbol: 'KSh', rate: 1 }, USD: { symbol: '$', rate: 0.0077 }, EUR: { symbol: '€', rate: 0.0071 }, GBP: { symbol: '£', rate: 0.0061 } };
 const budget = 85000;
 let token = localStorage.getItem('ledgerly-token');
@@ -44,4 +44,36 @@ $('#currencySelect').value = currency; $('#currencySelect').addEventListener('ch
 $('#openTransaction').addEventListener('click', () => { $('#transactionModal').classList.add('open'); $('#transactionDate').value = new Date().toISOString().slice(0, 10); $('#transactionDescription').focus(); }); $('#closeTransaction').addEventListener('click', () => $('#transactionModal').classList.remove('open')); $('#transactionModal').addEventListener('click', event => { if (event.target.id === 'transactionModal') event.target.classList.remove('open'); });
 $('#transactionForm').addEventListener('submit', async event => { event.preventDefault(); try { const transaction = await api('/api/transactions', { method: 'POST', body: JSON.stringify({ description: $('#transactionDescription').value, amount: Number($('#transactionAmount').value), date: $('#transactionDate').value, category: $('#transactionCategory').value, type: $('#transactionType').value }) }); transactions.unshift(transaction); event.target.reset(); $('#transactionModal').classList.remove('open'); render(); showToast('Transaction saved securely'); } catch (error) { showToast(error.message); } });
 $('#calculateInvestment').addEventListener('click', calculateInvestment); $('#calculateLoan').addEventListener('click', calculateLoan); $('#menuToggle').addEventListener('click', () => $('#sidebar').classList.toggle('open')); document.querySelectorAll('.nav-item').forEach(link => link.addEventListener('click', () => $('#sidebar').classList.remove('open'))); $('#logoutButton').addEventListener('click', logout); $('#sidebarLogout').addEventListener('click', logout);
-(async function init() { const rememberedToken = sessionStorage.getItem('ledgerly-token'); if (!token && rememberedToken) { token = rememberedToken; } if (!token) return showAuth(); try { await loadDashboard(); } catch (error) { token = null; localStorage.removeItem('ledgerly-token'); sessionStorage.removeItem('ledgerly-token'); showAuth(); } })();
+(async function init() { const rememberedToken = sessionStorage.getItem('ledgerly-token'); if (!token && rememberedToken) { token = rememberedToken; } updateBackendStatus(); if (!token) return showAuth(); try { await loadDashboard(); } catch (error) { token = null; localStorage.removeItem('ledgerly-token'); sessionStorage.removeItem('ledgerly-token'); showAuth(); } })();
+
+function updateBackendStatus() { api('/').then(() => { $('#backendStatus').className = 'backend-status live'; $('#backendStatus span').textContent = 'Live'; }).catch(() => { $('#backendStatus').className = 'backend-status disconnected'; $('#backendStatus span').textContent = 'Disconnected'; }); }
+
+const originalRenderTransactions = renderTransactions;
+renderTransactions = function() {
+  originalRenderTransactions();
+  const query = $('#searchInput').value.toLowerCase();
+  const type = $('#filterType').value;
+  const category = $('#filterCategory').value;
+  const visible = transactions.filter(item => (type === 'all' || item.type === type) && (category === 'all' || item.category === category) && item.description.toLowerCase().includes(query));
+  document.querySelectorAll('#transactionRows tr').forEach((row, index) => {
+    const actionCell = document.createElement('td');
+    actionCell.className = 'align-right';
+    actionCell.innerHTML = `<button class="delete-button" data-transaction-id="${visible[index].id}" aria-label="Delete ${visible[index].description}">Delete</button>`;
+    row.appendChild(actionCell);
+  });
+};
+
+$('#transactionRows').addEventListener('click', async event => {
+  const button = event.target.closest('.delete-button');
+  if (!button) return;
+  button.disabled = true;
+  try {
+    await api(`/api/transactions/${button.dataset.transactionId}`, { method: 'DELETE' });
+    transactions = transactions.filter(item => String(item.id) !== button.dataset.transactionId);
+    render();
+    showToast('Transaction deleted');
+  } catch (error) {
+    button.disabled = false;
+    showToast(error.message);
+  }
+});

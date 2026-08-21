@@ -35,7 +35,8 @@ class Registration(Credentials):
 
 
 class TransactionInput(BaseModel):
-    description: str = Field(min_length=1, max_length=160)
+    title: str | None = Field(default=None, min_length=1, max_length=160)
+    description: str | None = Field(default=None, min_length=1, max_length=160)
     category: str = Field(min_length=1, max_length=60)
     amount: float = Field(gt=0)
     type: str = Field(pattern="^(income|expense)$")
@@ -93,6 +94,11 @@ def startup():
     init_db()
 
 
+@app.get("/")
+def root():
+    return {"status": "online", "app": "Ledgerly API"}
+
+
 @app.get("/api/health")
 def health():
     return {"status": "ok"}
@@ -143,7 +149,7 @@ def logout(user_and_auth=Depends(user_from_token)):
 
 
 def transaction_response(row):
-    return {"id": row["id"], "description": row["description"], "category": row["category"], "amount": row["amount"], "type": row["type"], "date": row["date"]}
+    return {"id": row["id"], "title": row["description"], "description": row["description"], "category": row["category"], "amount": row["amount"], "type": row["type"], "date": row["date"]}
 
 
 @app.get("/api/transactions")
@@ -154,14 +160,48 @@ def list_transactions(user_and_auth=Depends(user_from_token)):
     return [transaction_response(row) for row in rows]
 
 
+@app.get("/api/summary")
+def summary(user_and_auth=Depends(user_from_token)):
+    user, _ = user_and_auth
+    with get_connection() as connection:
+        totals = connection.execute(
+            "SELECT type, COALESCE(SUM(amount), 0) AS total FROM transactions WHERE user_id = ? GROUP BY type",
+            (user["id"],),
+        ).fetchall()
+    values = {row["type"]: float(row["total"]) for row in totals}
+    income = values.get("income", 0.0)
+    expenses = values.get("expense", 0.0)
+    return {"total_income": income, "total_expenses": expenses, "net_balance": income - expenses}
+
+
 @app.post("/api/transactions", status_code=status.HTTP_201_CREATED)
 def create_transaction(payload: TransactionInput, user_and_auth=Depends(user_from_token)):
     user, _ = user_and_auth
+    title = (payload.title or payload.description or "").strip()
+    if not title:
+        error("A transaction title is required.")
     with get_connection() as connection:
-        cursor = connection.execute("INSERT INTO transactions (user_id, description, category, amount, type, date) VALUES (?, ?, ?, ?, ?, ?)", (user["id"], payload.description.strip(), payload.category.strip(), payload.amount, payload.type, payload.date.isoformat()))
+        cursor = connection.execute("INSERT INTO transactions (user_id, description, category, amount, type, date) VALUES (?, ?, ?, ?, ?, ?)", (user["id"], title, payload.category.strip(), payload.amount, payload.type, payload.date.isoformat()))
         connection.commit()
         row = connection.execute("SELECT id, description, category, amount, type, date FROM transactions WHERE id = ? AND user_id = ?", (cursor.lastrowid, user["id"])).fetchone()
     return transaction_response(row)
 
 
+@app.delete("/api/transactions/{transaction_id}")
+def delete_transaction(transaction_id: int, user_and_auth=Depends(user_from_token)):
+    user, _ = user_and_auth
+    with get_connection() as connection:
+        cursor = connection.execute("DELETE FROM transactions WHERE id = ? AND user_id = ?", (transaction_id, user["id"]))
+        connection.commit()
+    if cursor.rowcount == 0:
+        error("Transaction not found.", status.HTTP_404_NOT_FOUND)
+    return {"message": "Transaction deleted.", "id": transaction_id}
+
+
 app.mount("/", StaticFiles(directory=Path(__file__).parent, html=True), name="frontend")
+
+
+if __name__ == "__main__":
+    import uvicorn
+
+    uvicorn.run("main:app", host="0.0.0.0", port=int(os.getenv("PORT", "8000")))
