@@ -1,0 +1,10 @@
+{
+  "name": "Ledgerly Personal Finance",
+  "short_name": "Ledgerly",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#0f172a",
+  "theme_color": "#0f172a",
+  "description": "Track income, expenses, and financial goals.",
+  "icons": []
+}

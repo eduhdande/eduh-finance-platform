@@ -7,8 +7,13 @@ let transactions = [];
 let currency = localStorage.getItem('ledgerly-currency') || 'KES';
 let cashflowChart, expenseChart;
 const $ = selector => document.querySelector(selector);
+const OFFLINE_QUEUE_KEY = 'ledgerly-offline-transactions';
+function readOfflineQueue() { try { return JSON.parse(localStorage.getItem(OFFLINE_QUEUE_KEY) || '[]'); } catch (error) { return []; } }
+function writeOfflineQueue(queue) { localStorage.setItem(OFFLINE_QUEUE_KEY, JSON.stringify(queue)); }
+function queueOfflineTransaction(options) { const payload = JSON.parse(options.body || '{}'); const transaction = { id: `offline-${Date.now()}-${Math.random().toString(36).slice(2)}`, ...payload, is_synced: false }; writeOfflineQueue([...readOfflineQueue(), transaction]); return transaction; }
 
 async function api(path, options = {}) {
+  if (!navigator.onLine && path === '/api/transactions' && options.method === 'POST') return queueOfflineTransaction(options);
   const response = await fetch(`${API_BASE}${path}`, { ...options, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(options.headers || {}) } });
   const data = await response.json().catch(() => ({}));
   const detail = typeof data.detail === 'string' ? data.detail : '';
@@ -51,11 +56,28 @@ $('#forgotPassword').addEventListener('click', () => setAuthError('#loginError',
 $('#currencySelect').value = currency; $('#currencySelect').addEventListener('change', event => { currency = event.target.value; localStorage.setItem('ledgerly-currency', currency); render(); calculateInvestment(); calculateLoan(); showToast(`Currency changed to ${currency}`); });
 ['searchInput', 'filterType', 'filterCategory'].forEach(id => $(`#${id}`).addEventListener(id === 'searchInput' ? 'input' : 'change', renderTransactions));
 $('#openTransaction').addEventListener('click', () => { $('#transactionModal').classList.add('open'); $('#transactionDate').value = new Date().toISOString().slice(0, 10); $('#transactionDescription').focus(); }); $('#closeTransaction').addEventListener('click', () => $('#transactionModal').classList.remove('open')); $('#transactionModal').addEventListener('click', event => { if (event.target.id === 'transactionModal') event.target.classList.remove('open'); });
-$('#transactionForm').addEventListener('submit', async event => { event.preventDefault(); try { const transaction = await api('/api/transactions', { method: 'POST', body: JSON.stringify({ description: $('#transactionDescription').value, amount: Number($('#transactionAmount').value), date: $('#transactionDate').value, category: $('#transactionCategory').value, type: $('#transactionType').value }) }); transactions.unshift(transaction); event.target.reset(); $('#transactionModal').classList.remove('open'); render(); showToast('Transaction saved securely'); } catch (error) { showToast(error.message); } });
+$('#transactionForm').addEventListener('submit', async event => { event.preventDefault(); try { const transaction = await api('/api/transactions', { method: 'POST', body: JSON.stringify({ description: $('#transactionDescription').value, amount: Number($('#transactionAmount').value), date: $('#transactionDate').value, category: $('#transactionCategory').value, type: $('#transactionType').value }) }); transactions.unshift(transaction); event.target.reset(); $('#transactionModal').classList.remove('open'); render(); showToast(transaction.is_synced === false ? 'Saved offline. Will sync when you reconnect.' : 'Transaction saved securely'); } catch (error) { showToast(error.message); } });
 $('#calculateInvestment').addEventListener('click', calculateInvestment); $('#calculateLoan').addEventListener('click', calculateLoan); $('#menuToggle').addEventListener('click', () => $('#sidebar').classList.toggle('open')); document.querySelectorAll('.nav-item').forEach(link => link.addEventListener('click', () => $('#sidebar').classList.remove('open'))); $('#logoutButton').addEventListener('click', logout); $('#sidebarLogout').addEventListener('click', logout);
-document.addEventListener('DOMContentLoaded', async () => { token = localStorage.getItem('ledgerly-token'); updateBackendStatus(); if (!token) return showAuth(); try { await loadDashboard(); } catch (error) { if (error.message !== 'Session expired. Please log in again.') expireSession(); } });
+document.addEventListener('DOMContentLoaded', async () => { token = localStorage.getItem('ledgerly-token'); updateBackendStatus(); if (!token) return showAuth(); try { await loadDashboard(); await syncOfflineTransactions(); } catch (error) { if (error.message !== 'Session expired. Please log in again.') expireSession(); } });
+window.addEventListener('online', () => { updateBackendStatus(); syncOfflineTransactions(); });
 
 function updateBackendStatus() { api('/').then(() => { $('#backendStatus').className = 'backend-status live'; $('#backendStatus span').textContent = 'Live'; }).catch(() => { $('#backendStatus').className = 'backend-status disconnected'; $('#backendStatus span').textContent = 'Disconnected'; }); }
+
+async function syncOfflineTransactions() {
+  if (!navigator.onLine || !token) return;
+  const queue = readOfflineQueue();
+  for (const queued of queue) {
+    try {
+      const { id, is_synced, ...payload } = queued;
+      const synced = await api('/api/transactions', { method: 'POST', body: JSON.stringify(payload) });
+      transactions = transactions.map(item => item.id === id ? synced : item);
+      writeOfflineQueue(readOfflineQueue().filter(item => item.id !== id));
+    } catch (error) {
+      return;
+    }
+  }
+  render();
+}
 
 const originalRenderTransactions = renderTransactions;
 renderTransactions = function() {
