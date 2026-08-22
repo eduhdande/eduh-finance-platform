@@ -11,7 +11,15 @@ const $ = selector => document.querySelector(selector);
 async function api(path, options = {}) {
   const response = await fetch(`${API_BASE}${path}`, { ...options, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(options.headers || {}) } });
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(data.detail || 'Something went wrong.');
+  const detail = typeof data.detail === 'string' ? data.detail : '';
+  const accountMissing = detail.toLowerCase().includes('user account not found');
+  if (!response.ok) {
+    if (token && (response.status === 401 || (response.status === 404 && accountMissing))) {
+      expireSession();
+      throw new Error('Session expired. Please log in again.');
+    }
+    throw new Error(detail || 'Something went wrong.');
+  }
   return data;
 }
 function money(value, compact = false) { const config = currencies[currency]; const converted = value * config.rate; const formatted = new Intl.NumberFormat(currency === 'KES' ? 'en-KE' : 'en-US', { maximumFractionDigits: compact ? 0 : 2, notation: compact ? 'compact' : 'standard' }).format(converted); return `${config.symbol} ${formatted}`; }
@@ -21,6 +29,7 @@ function initials(name) { return name.split(' ').map(part => part[0]).slice(0, 2
 function setAuthError(id, message = '') { $(id).textContent = message; }
 function showAuth(view = 'login') { $('#authScreen').classList.remove('hidden'); $('#appShell').classList.add('hidden'); document.querySelectorAll('.auth-tab').forEach(tab => tab.classList.toggle('active', tab.dataset.authView === view)); $('#loginView').classList.toggle('hidden', view !== 'login'); $('#signupView').classList.toggle('hidden', view !== 'signup'); }
 function showDashboard() { $('#authScreen').classList.add('hidden'); $('#appShell').classList.remove('hidden'); }
+function expireSession() { token = null; currentUser = null; transactions = []; localStorage.removeItem('ledgerly-token'); sessionStorage.removeItem('ledgerly-token'); showAuth('login'); showToast('Session expired. Please log in again.'); }
 function setUser(user) { currentUser = user; const userInitials = initials(user.full_name); ['headerAvatar', 'sidebarAvatar'].forEach(id => { $(`#${id}`).textContent = userInitials; }); $('#headerName').textContent = user.full_name.split(' ')[0]; $('#headerUserName').textContent = user.full_name; $('#sidebarUserName').textContent = user.full_name; }
 async function authenticate(path, payload) { const result = await api(path, { method: 'POST', body: JSON.stringify(payload) }); token = result.access_token; localStorage.setItem('ledgerly-token', token); sessionStorage.removeItem('ledgerly-token'); await loadDashboard(); }
 async function loadDashboard() { const [user, ledger] = await Promise.all([api('/api/me'), api('/api/transactions')]); setUser(user); transactions = ledger; showDashboard(); render(); calculateInvestment(); calculateLoan(); }
@@ -44,7 +53,7 @@ $('#currencySelect').value = currency; $('#currencySelect').addEventListener('ch
 $('#openTransaction').addEventListener('click', () => { $('#transactionModal').classList.add('open'); $('#transactionDate').value = new Date().toISOString().slice(0, 10); $('#transactionDescription').focus(); }); $('#closeTransaction').addEventListener('click', () => $('#transactionModal').classList.remove('open')); $('#transactionModal').addEventListener('click', event => { if (event.target.id === 'transactionModal') event.target.classList.remove('open'); });
 $('#transactionForm').addEventListener('submit', async event => { event.preventDefault(); try { const transaction = await api('/api/transactions', { method: 'POST', body: JSON.stringify({ description: $('#transactionDescription').value, amount: Number($('#transactionAmount').value), date: $('#transactionDate').value, category: $('#transactionCategory').value, type: $('#transactionType').value }) }); transactions.unshift(transaction); event.target.reset(); $('#transactionModal').classList.remove('open'); render(); showToast('Transaction saved securely'); } catch (error) { showToast(error.message); } });
 $('#calculateInvestment').addEventListener('click', calculateInvestment); $('#calculateLoan').addEventListener('click', calculateLoan); $('#menuToggle').addEventListener('click', () => $('#sidebar').classList.toggle('open')); document.querySelectorAll('.nav-item').forEach(link => link.addEventListener('click', () => $('#sidebar').classList.remove('open'))); $('#logoutButton').addEventListener('click', logout); $('#sidebarLogout').addEventListener('click', logout);
-document.addEventListener('DOMContentLoaded', async () => { token = localStorage.getItem('ledgerly-token'); updateBackendStatus(); if (!token) return showAuth(); try { await loadDashboard(); } catch (error) { token = null; localStorage.removeItem('ledgerly-token'); sessionStorage.removeItem('ledgerly-token'); showAuth(); } });
+document.addEventListener('DOMContentLoaded', async () => { token = localStorage.getItem('ledgerly-token'); updateBackendStatus(); if (!token) return showAuth(); try { await loadDashboard(); } catch (error) { if (error.message !== 'Session expired. Please log in again.') expireSession(); } });
 
 function updateBackendStatus() { api('/').then(() => { $('#backendStatus').className = 'backend-status live'; $('#backendStatus span').textContent = 'Live'; }).catch(() => { $('#backendStatus').className = 'backend-status disconnected'; $('#backendStatus span').textContent = 'Disconnected'; }); }
 

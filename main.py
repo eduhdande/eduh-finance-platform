@@ -113,8 +113,8 @@ def register(payload: Registration):
     password_hash = bcrypt.hashpw(payload.password.encode("utf-8"), bcrypt.gensalt()).decode("utf-8")
     try:
         with get_connection() as connection:
-            cursor = connection.execute("INSERT INTO users (full_name, email, password_hash) VALUES (?, ?, ?)", (full_name, email, password_hash))
-            user_id = cursor.lastrowid
+            cursor = connection.execute("INSERT INTO users (full_name, email, password_hash) VALUES (?, ?, ?) RETURNING id", (full_name, email, password_hash))
+            user_id = cursor.fetchone()["id"]
             connection.commit()
             user = connection.execute("SELECT id, full_name, email, created_at FROM users WHERE id = ?", (user_id,)).fetchone()
     except sqlite3.IntegrityError:
