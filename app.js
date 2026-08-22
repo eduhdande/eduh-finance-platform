@@ -1,4 +1,4 @@
-const API_BASE = window.LEDGERLY_API_BASE || (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' || window.location.protocol === 'file:' ? 'http://127.0.0.1:8000' : 'https://finance-backend-p6v8.onrender.com');
+const API_BASE = '';
 const currencies = { KES: { symbol: 'KSh', rate: 1 }, USD: { symbol: '$', rate: 0.0077 }, EUR: { symbol: '€', rate: 0.0071 }, GBP: { symbol: '£', rate: 0.0061 } };
 const budget = 85000;
 let token = localStorage.getItem('ledgerly-token');
@@ -14,7 +14,12 @@ function queueOfflineTransaction(options) { const payload = JSON.parse(options.b
 
 async function api(path, options = {}) {
   if (!navigator.onLine && path === '/api/transactions' && options.method === 'POST') return queueOfflineTransaction(options);
-  const response = await fetch(`${API_BASE}${path}`, { ...options, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(options.headers || {}) } });
+  let response;
+  try {
+    response = await fetch(`${API_BASE}${path}`, { ...options, headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(options.headers || {}) } });
+  } catch (error) {
+    throw new Error('Unable to connect to server. Check your internet connection.');
+  }
   const data = await response.json().catch(() => ({}));
   const detail = typeof data.detail === 'string' ? data.detail : '';
   const accountMissing = detail.toLowerCase().includes('user account not found');
