@@ -3,4 +3,6 @@ __pycache__/
 .env
 .venv/
 node_modules/
+*.db
+*.sqlite3
 ledgerly.db
