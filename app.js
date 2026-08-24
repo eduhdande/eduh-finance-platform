@@ -20,7 +20,9 @@ async function api(path, options = {}) {
   } catch (error) {
     throw new Error('Unable to connect to server. Check your internet connection.');
   }
-  const data = await response.json().catch(() => ({}));
+  const rawResponse = await response.text();
+  let data = {};
+  try { data = rawResponse ? JSON.parse(rawResponse) : {}; } catch (error) { data = {}; }
   const detail = typeof data.detail === 'string' ? data.detail : '';
   const accountMissing = detail.toLowerCase().includes('user account not found');
   if (!response.ok) {
@@ -28,7 +30,11 @@ async function api(path, options = {}) {
       expireSession();
       throw new Error('Session expired. Please log in again.');
     }
-    throw new Error(detail || 'Something went wrong.');
+    const requestError = new Error(detail || 'Something went wrong.');
+    requestError.status = response.status;
+    requestError.url = response.url || `${API_BASE}${path}`;
+    requestError.rawResponse = rawResponse;
+    throw requestError;
   }
   return data;
 }
@@ -56,7 +62,7 @@ function showToast(message) { const toast = $('#toast'); toast.textContent = mes
 async function logout() { try { await api('/api/logout', { method: 'POST' }); } catch (error) { console.warn(error.message); } token = null; currentUser = null; localStorage.removeItem('ledgerly-token'); sessionStorage.removeItem('ledgerly-token'); showAuth(); }
 
 document.querySelectorAll('.auth-tab').forEach(tab => tab.addEventListener('click', () => showAuth(tab.dataset.authView)));
-$('#loginForm').addEventListener('submit', async event => { event.preventDefault(); const email = $('#loginEmail').value.trim(); const password = $('#loginPassword').value; setAuthError('#loginError'); clearInvalid('loginEmail', 'loginPassword'); if (!email || !password) { setAuthError('#loginError', 'Please enter both email and password.'); markInvalid(...(!email ? ['loginEmail'] : []), ...(!password ? ['loginPassword'] : [])); return; } try { await authenticate('/api/login', { email, password }); } catch (error) { setAuthError('#loginError', error.message); markInvalid(error.message.includes('email') ? 'loginEmail' : 'loginPassword'); } });
+$('#loginForm').addEventListener('submit', async event => { event.preventDefault(); const email = $('#loginEmail').value.trim(); const password = $('#loginPassword').value; setAuthError('#loginError'); clearInvalid('loginEmail', 'loginPassword'); if (!email || !password) { setAuthError('#loginError', 'Please enter both email and password.'); markInvalid(...(!email ? ['loginEmail'] : []), ...(!password ? ['loginPassword'] : [])); return; } try { await authenticate('/api/login', { email, password }); } catch (error) { if (error.status !== undefined) console.log('Login request failed:', { status: error.status, url: error.url, rawResponse: error.rawResponse }); setAuthError('#loginError', error.message); markInvalid(error.message.includes('email') ? 'loginEmail' : 'loginPassword'); } });
 $('#signupForm').addEventListener('submit', async event => { event.preventDefault(); setAuthError('#signupError'); if ($('#signupPassword').value !== $('#signupConfirm').value) return setAuthError('#signupError', 'Passwords do not match.'); try { await authenticate('/api/register', { full_name: $('#signupName').value, email: $('#signupEmail').value, password: $('#signupPassword').value }); } catch (error) { setAuthError('#signupError', error.message); } });
 $('#forgotPassword').addEventListener('click', () => { $('#resetModal').classList.remove('hidden'); $('#resetEmail').value = $('#loginEmail').value; $('#resetEmail').focus(); });
 $('#closeReset').addEventListener('click', () => { $('#resetModal').classList.add('hidden'); setAuthError('#resetError'); clearInvalid('resetEmail'); });

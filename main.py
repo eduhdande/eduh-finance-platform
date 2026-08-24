@@ -2,6 +2,7 @@ import os
 import secrets
 import sqlite3
 import time
+import traceback
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Annotated
@@ -9,6 +10,7 @@ from typing import Annotated
 import bcrypt
 import jwt
 from fastapi import Depends, FastAPI, Header, HTTPException, status
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
@@ -120,14 +122,21 @@ def register(payload: Registration):
 
 @app.post("/api/login")
 def login(payload: Credentials):
-    email = validate_email(payload.email)
-    with get_connection() as connection:
-        user = connection.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-    if not user:
-        error("Account with this email does not exist.", status.HTTP_404_NOT_FOUND)
-    if not bcrypt.checkpw(payload.password.encode("utf-8"), user["password_hash"].encode("utf-8")):
-        error("Incorrect password.", status.HTTP_401_UNAUTHORIZED)
-    return {"access_token": make_token(user["id"]), "token_type": "bearer", "user": public_user(user)}
+    try:
+        email = validate_email(payload.email)
+        with get_connection() as connection:
+            user = connection.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
+        if not user:
+            error("Account with this email does not exist.", status.HTTP_404_NOT_FOUND)
+        if not bcrypt.checkpw(payload.password.encode("utf-8"), user["password_hash"].encode("utf-8")):
+            error("Incorrect password.", status.HTTP_401_UNAUTHORIZED)
+        return {"access_token": make_token(user["id"]), "token_type": "bearer", "user": public_user(user)}
+    except HTTPException:
+        raise
+    except Exception as error:
+        print("LOGIN_CRASH_REASON:", error)
+        traceback.print_exc()
+        return JSONResponse(status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, content={"message": str(error)})
 
 
 @app.post("/api/forgot-password")
