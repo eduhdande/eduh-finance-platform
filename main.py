@@ -1,5 +1,4 @@
 import os
-import re
 import secrets
 import sqlite3
 import time
@@ -19,7 +18,6 @@ from models import get_connection, init_db
 SECRET_KEY = os.getenv("LEDGERLY_SECRET_KEY", "replace-this-secret-in-production")
 ALGORITHM = "HS256"
 TOKEN_TTL_HOURS = 24
-EMAIL_PATTERN = re.compile(r"^[^\s@]+@[^\s@]+\.[^\s@]+$")
 
 app = FastAPI(title="Ledgerly API")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, allow_methods=["*"], allow_headers=["*"])
@@ -27,7 +25,7 @@ app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=True, 
 
 class Credentials(BaseModel):
     email: str
-    password: str = Field(min_length=8, max_length=128)
+    password: str = Field(min_length=1)
 
 
 class Registration(Credentials):
@@ -48,8 +46,6 @@ def error(message: str, code: int = status.HTTP_400_BAD_REQUEST):
 
 
 def validate_email(email: str):
-    if not EMAIL_PATTERN.match(email):
-        error("Enter a valid email address.")
     return email.strip().lower()
 
 
