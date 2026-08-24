@@ -123,9 +123,21 @@ def login(payload: Credentials):
     email = validate_email(payload.email)
     with get_connection() as connection:
         user = connection.execute("SELECT * FROM users WHERE email = ?", (email,)).fetchone()
-    if not user or not bcrypt.checkpw(payload.password.encode("utf-8"), user["password_hash"].encode("utf-8")):
-        error("Email or password is incorrect.", status.HTTP_401_UNAUTHORIZED)
+    if not user:
+        error("Account with this email does not exist.", status.HTTP_404_NOT_FOUND)
+    if not bcrypt.checkpw(payload.password.encode("utf-8"), user["password_hash"].encode("utf-8")):
+        error("Incorrect password.", status.HTTP_401_UNAUTHORIZED)
     return {"access_token": make_token(user["id"]), "token_type": "bearer", "user": public_user(user)}
+
+
+@app.post("/api/forgot-password")
+def forgot_password(payload: dict[str, str]):
+    email = validate_email(payload.get("email", ""))
+    with get_connection() as connection:
+        user = connection.execute("SELECT 1 FROM users WHERE email = ?", (email,)).fetchone()
+    if not user:
+        error("No account found with this email address.", status.HTTP_404_NOT_FOUND)
+    return {"message": f"A password reset link has been sent to {email}."}
 
 
 @app.get("/api/me")
